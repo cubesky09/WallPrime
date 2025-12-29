@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>素因数分解ゲーム</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000000;
+            color: #f9fafb;
+            margin: 0;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        .game-container {
+            background-color: #000000;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        .btn-prime, .btn-action {
+            border-radius: 50%;
+            width: 80px;
+            height: 80px;
+            font-size: 1.25rem;
+            font-weight: bold;
+            transition: all 0.2s;
+            background-color: #333333;
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .btn-action-wide {
+            border-radius: 9999px; /* 横長で丸み */
+            padding: 0.75rem 2rem;
+            font-size: 1.25rem;
+            font-weight: bold;
+            background-color: #2563eb; /* 青 */
+            color: white;
+            transition: all 0.2s;
+        }
+        .btn-action-wide:hover {
+            background-color: #1d4ed8;
+            transform: translateY(-2px);
+        }
+        .btn-check {
+            background-color: orange !important;
+            color: #fff;
+        }
+        .current-number {
+            font-size: 4rem;
+            font-weight: 800;
+            min-height: 5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #ffffff;
+            transition: transform 0.3s ease, opacity 0.3s ease;
+        }
+        .best-score-top {
+            font-size: 1rem;
+            color: #facc15;
+            text-decoration: underline;
+            margin-top: 0.5rem;
+        }
+        .fade-out {
+            opacity: 0;
+            transform: scale(0.8);
+        }
+        .fade-in {
+            opacity: 1;
+            transform: scale(1);
+        }
+        #topMenu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.9);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 50;
+        }
+        #pauseButton {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            font-size: 2rem;
+            cursor: pointer;
+        }
+        #statusBar {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            display: flex;
+            gap: 1rem;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="pauseButton">||</div>
+    <div id="statusBar">
+        <div id="scoreDisplay" class="text-green-400">スコア: 0</div>
+        <div id="timerDisplay" class="text-red-400">時間: 60.0</div>
+    </div>
+
+    <div class="game-container">
+        <div class="mb-6">
+            <div class="current-number" id="currentNumber"></div>
+            <div id="bestScoreLabel" class="best-score-top">ベストスコア: <span id="bestScoreTop">0</span></div>
+            <div class="flex justify-center items-center mt-3 h-10">
+                <div class="text-2xl font-mono text-blue-300" id="playerInput"></div>
+            </div>
+        </div>
+
+        <div id="primeButtons" class="grid grid-cols-4 gap-3 mb-6 w-full max-w-md"></div>
+
+        <div id="actionButtons" class="flex flex-col gap-4 items-center">
+            <button id="startButton" class="btn-action-wide">START</button>
+            <button id="restartButton" class="btn-action-wide" style="display: none;">RETRY</button>
+        </div>
+
+        <div id="results" class="mt-6 text-center hidden">
+            <h2 class="text-2xl font-bold mb-2 text-gray-100">FINAL SCORE</h2>
+            <div class="text-lg md:text-xl font-semibold text-gray-300"><span id="finalScore">0</span></div>
+            <h3 class="text-xl mt-4 text-yellow-400">BEST SCORE: <span id="bestScore">0</span></h3>
+        </div>
+    </div>
+
+    <div id="topMenu">
+        <h2 class="text-2xl mb-4">Pause</h2>
+        <button onclick="goTop()" class="btn-action-wide mb-4">TOP</button>
+        <button onclick="resumeGame()" class="btn-action-wide">RESUME</button>
+    </div>
+
+    <script>
+        let score = 0;
+        let bestScore = localStorage.getItem('bestScore') ? parseInt(localStorage.getItem('bestScore')) : 0;
+        let timer = 60;
+        let timerInterval;
+        let currentProblem;
+        let currentPlayerInput = [];
+        let primeOptions = [2, 3, 5, 7, 11, 13];
+        let gameActive = false;
+        let questionList;
+        let currentNumber;
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const timerDisplay = document.getElementById('timerDisplay');
+        const currentNumberDisplay = document.getElementById('currentNumber');
+        const playerInputDisplay = document.getElementById('playerInput');
+        const primeButtonsContainer = document.getElementById('primeButtons');
+        const checkButton = document.createElement('button');
+        const backspaceButton = document.createElement('button');
+        checkButton.textContent = '✔';
+        backspaceButton.innerHTML = '<i class="fas fa-backspace"></i>';
+        checkButton.className = 'btn-action btn-check';
+        backspaceButton.className = 'btn-action';
+        checkButton.disabled = true;
+        backspaceButton.disabled = true;
+
+        const startButton = document.getElementById('startButton');
+        const restartButton = document.getElementById('restartButton');
+        const resultsContainer = document.getElementById('results');
+        const finalScoreDisplay = document.getElementById('finalScore');
+        const bestScoreDisplay = document.getElementById('bestScore');
+        const bestScoreTop = document.getElementById('bestScoreTop');
+        const topMenu = document.getElementById('topMenu');
+        const pauseButton = document.getElementById('pauseButton');
+        const bestScoreLabel = document.getElementById('bestScoreLabel');
+
+        bestScoreDisplay.textContent = bestScore;
+        bestScoreTop.textContent = bestScore;
+
+        function generateQuestionList() {
+            const list = new Set();
+            while (list.size < 50) {
+                let num = 1;
+                const factors = [];
+                for (let i = 0; i < Math.floor(Math.random() * 4) + 1; i++) {
+                    const randomPrime = primeOptions[Math.floor(Math.random() * primeOptions.length)];
+                    num *= randomPrime;
+                    factors.push(randomPrime);
+                }
+                if (num > 1 && num <= 9999) {
+                    factors.sort((a, b) => a - b);
+                    list.add(JSON.stringify({ number: num, factors: factors }));
+                }
+            }
+            return Array.from(list).map(item => JSON.parse(item));
+        }
+
+        function startGame() {
+            stopTimer();
+            gameActive = true;
+            score = 0;
+            timer = 60;
+            currentPlayerInput = [];
+            scoreDisplay.textContent = 'スコア: 0';
+            timerDisplay.textContent = '時間: 60.0';
+            currentNumberDisplay.textContent = '';
+            playerInputDisplay.textContent = '';
+            resultsContainer.style.display = 'none';
+            checkButton.disabled = false;
+            backspaceButton.disabled = false;
+            startButton.style.display = 'none';
+            restartButton.style.display = 'none';
+            primeButtonsContainer.style.display = 'grid';
+            bestScoreLabel.style.display = 'none';
+
+            questionList = generateQuestionList();
+
+            primeButtonsContainer.innerHTML = '';
+            primeOptions.forEach((prime, index) => {
+                const button = document.createElement('button');
+                button.textContent = prime;
+                button.className = 'btn-prime';
+                button.addEventListener('click', () => {
+                    if (gameActive) {
+                        currentPlayerInput.push(prime);
+                        updateInputDisplay();
+                    }
+                });
+                primeButtonsContainer.appendChild(button);
+
+                if (prime === 5) {
+                    primeButtonsContainer.appendChild(backspaceButton);
+                }
+                if (prime === 13) {
+                    primeButtonsContainer.appendChild(checkButton);
+                }
+            });
+
+            startTimer();
+            nextProblem();
+        }
+
+        function startTimer() {
+            stopTimer();
+            timerInterval = setInterval(() => {
+                if (timer > 0) {
+                    timer -= 0.10;
+                    timerDisplay.textContent = `時間: ${timer.toFixed(1)}`;
+                } else {
+                    endGame();
+                }
+            }, 100);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        function nextProblem() {
+            if (questionList.length === 0) {
+                endGame();
+                return;
+            }
+            const randomIndex = Math.floor(Math.random() * questionList.length);
+            currentProblem = questionList.splice(randomIndex, 1)[0];
+            currentNumber = currentProblem.number;
+
+            currentNumberDisplay.classList.add('fade-out');
+            setTimeout(() => {
+                currentNumberDisplay.textContent = currentProblem.number;
+                currentNumberDisplay.classList.remove('fade-out');
+                currentNumberDisplay.classList.add('fade-in');
+                setTimeout(() => currentNumberDisplay.classList.remove('fade-in'), 300);
+            }, 300);
+
+            currentPlayerInput = [];
+            updateInputDisplay();
+        }
+
+        function updateInputDisplay() {
+            playerInputDisplay.textContent = currentPlayerInput.join(' × ');
+        }
+
+        checkButton.addEventListener('click', () => {
+            if (!gameActive) return;
+            if (checkButton.disabled) return;
+            if (currentPlayerInput.length === 0 && currentNumber !== 1) return;
+
+            checkButton.disabled = true;
+            backspaceButton.disabled = true;
+
+            if (currentNumber === 1) {
+                nextProblem();
+                if (gameActive) {
+                    checkButton.disabled = false;
+                    backspaceButton.disabled = false;
+                }
+                return;
+            }
+
+            stopTimer();
+
+            let tempNumber = currentNumber;
+            let correctFactors = [];
+
+            for (let factor of currentPlayerInput) {
+                if (tempNumber % factor === 0) {
+                    tempNumber /= factor;
+                    correctFactors.push(factor);
+                } else {
+                    break;
+                }
+            }
+
+            let isPerfectlyCorrect = false;
+            if (correctFactors.length === currentPlayerInput.length && tempNumber === 1) {
+                isPerfectlyCorrect = true;
+            }
+
+            animateFactorization([currentNumber].concat(correctFactors.map((_, i) => {
+                let val = currentNumber;
+                for(let j = 0; j <= i; j++) {
+                    val /= correctFactors[j];
+                }
+                return val;
+            }))).then(() => {
+                let timeChange = 0;
+
+                if (isPerfectlyCorrect) {
+                    score += correctFactors.reduce((sum, val) => sum + val, 0);
+                    score += currentProblem.factors.length * 10;
+                    timeChange += currentProblem.factors.length * 0.2;
+                    nextProblem();
+                } else if (correctFactors.length > 0) {
+                    score += correctFactors.reduce((sum, val) => sum + val, 0);
+                    currentNumber = tempNumber;
+                } else {
+                    if (score > 5) score -= 5;
+                    timeChange -= 1;
+                }
+
+                currentPlayerInput = [];
+                updateInputDisplay();
+                timer += timeChange;
+                if (timer < 0) timer = 0;
+                scoreDisplay.textContent = `スコア: ${score}`;
+                timerDisplay.textContent = `時間: ${timer.toFixed(1)}`;
+
+                startTimer();
+                if (gameActive) {
+                    checkButton.disabled = false;
+                    backspaceButton.disabled = false;
+                }
+            });
+        });
+
+        function animateFactorization(numbers) {
+            return new Promise(resolve => {
+                let index = 0;
+                const interval = setInterval(() => {
+                    if (index < numbers.length) {
+                        currentNumberDisplay.textContent = numbers[index];
+                        index++;
+                    } else {
+                        clearInterval(interval);
+                        resolve();
+                    }
+                }, 250);
+            });
+        }
+
+        backspaceButton.addEventListener('click', () => {
+            if (gameActive && currentPlayerInput.length > 0) {
+                currentPlayerInput.pop();
+                updateInputDisplay();
+            }
+        });
+
+        startButton.addEventListener('click', startGame);
+        restartButton.addEventListener('click', startGame);
+
+        function endGame() {
+            stopTimer();
+            gameActive = false;
+            currentNumberDisplay.textContent = 'ゲーム終了！';
+            playerInputDisplay.textContent = '';
+            checkButton.disabled = true;
+            backspaceButton.disabled = true;
+            primeButtonsContainer.style.display = 'none';
+            restartButton.style.display = 'inline-block';
+
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('bestScore', bestScore);
+            }
+
+            resultsContainer.style.display = 'block';
+            finalScoreDisplay.textContent = score;
+            bestScoreDisplay.textContent = bestScore;
+            bestScoreTop.textContent = bestScore;
+            bestScoreLabel.style.display = 'block';
+        }
+
+        pauseButton.addEventListener('click', () => {
+            if (!gameActive) return;
+            stopTimer();
+            gameActive = false;
+            topMenu.style.display = 'flex';
+        });
+
+        function resumeGame() {
+            gameActive = true;
+            topMenu.style.display = 'none';
+            startTimer();
+        }
+
+        function goTop() {
+            stopTimer();
+            gameActive = false;
+            currentNumberDisplay.textContent = '';
+            playerInputDisplay.textContent = '';
+            primeButtonsContainer.style.display = 'none';
+            startButton.style.display = 'inline-block';
+            restartButton.style.display = 'none';
+            resultsContainer.style.display = 'none';
+            topMenu.style.display = 'none';
+            bestScoreLabel.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
